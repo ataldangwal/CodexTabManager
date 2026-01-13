@@ -1,0 +1,19 @@
+{
+    "manifest_version": 3,
+    "name": "CodexTab - Smart Tab Organizer for Coders",
+    "version": "1.0",
+    "description": "Group, search, and organize coding tabs intelligently.",
+    "permissions": ["tabs", "storage", "scripting"],
+    "host_permissions": ["<all_urls>"],
+    "action": {
+      "default_popup": "popup.html",
+      "default_icon": {
+        "16": "icons/icon16.png"
+        
+      }
+    },
+    "background": {
+      "service_worker": "background.js"
+    }
+  }
+  

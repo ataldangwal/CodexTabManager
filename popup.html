@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>CodexTab</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <h2>Tab Groups</h2>
+  <!-- 🔌 AI Settings -->
+<div id="ai-settings">
+    <label>
+      <input type="checkbox" id="enable-ai" />
+      Enable AI Group Naming
+    </label>
+    <input type="text" id="api-key" placeholder="Paste your OpenAI API key..." style="display:none;" />
+  </div>
+  
+  <input type="text" id="search-box" placeholder="Search tabs..." />
+  <div id="session-controls">
+    <button id="toggle-session-input">Save Session</button>
+    <div id="session-input-group" style="display: none;">
+      <input type="text" id="session-name" placeholder="Name this session..." />
+      <button id="save-session">Confirm Save</button>
+      <button id="cancel-session">Cancel</button>
+
+    </div>
+    <h4>Saved Sessions</h4>
+    <ul id="saved-sessions"></ul>
+  </div>
+  
+  <div id="empty-message" style="display: none; text-align: center; color: #888; margin-top: 20px;">
+    No tabs to display
+  </div>
+  
+  <div id="tab-groups"></div>
+  <script src="popup.js"></script>
+</body>
+</html>
+
