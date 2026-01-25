@@ -129,6 +129,15 @@ function displayTabGroups(groups) {
 
     closeBtn.addEventListener("click", () => {
       const tabsToClose = groups[groupName] || [];
+      if (tabsToClose.length === 0) {
+        return;
+      }
+      const shouldClose = window.confirm(
+        `Close ${tabsToClose.length} tab${tabsToClose.length === 1 ? "" : "s"} in "${groupName}"?`
+      );
+      if (!shouldClose) {
+        return;
+      }
       tabsToClose.forEach((tab) => {
         if (tab?.id != null) chrome.tabs.remove(tab.id);
       });
