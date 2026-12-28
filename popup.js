@@ -76,109 +76,166 @@ function groupTabs(tabs) {
   return groups;
 }
 
-function displayTabGroups(groups) {
-  const container = document.getElementById("tab-groups");
-  const emptyMessage = document.getElementById("empty-message");
+// =======================
+// HELPERS
+// =======================
 
-  if (!container) return;
+const byId = (id) => document.getElementById(id);
 
-  container.innerHTML = "";
+// Names, titles and URLs come from websites or the user, so always use textContent
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
 
-  const groupMeta = {
-    StackOverflow: { color: "#ffeaa7" },
-    GitHub: { color: "#dfe6e9" },
-    Docs: { color: "#a29bfe" },
-    "Package Repos": { color: "#fab1a0" },
-    "Tech News": { color: "#ffeaa7" },
-    "Code Sandboxes": { color: "#55efc4" },
-    Learning: { color: "#81ecec" },
-    "API Tools": { color: "#fdcb6e" },
-    "Cloud Platforms": { color: "#dfe6e9" },
-    Others: { color: "#b2bec3" },
-  };
+function iconButton(icon, label) {
+  const button = el("button", "icon-btn");
+  button.type = "button";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.appendChild(el("span", `icon icon-${icon}`));
+  return button;
+}
 
-  const groupNames = Object.keys(groups);
+function countTabs(n) {
+  return `${n} tab${n === 1 ? "" : "s"}`;
+}
 
-  if (emptyMessage) {
-    emptyMessage.style.display = groupNames.length === 0 ? "block" : "none";
+// Swaps `nodes` for a question, and puts them back if the user cancels
+function askInline(nodes, question, actionLabel, onConfirm) {
+  const bar = el("div", "confirm");
+  const cancel = el("button", "btn", "Cancel");
+  const confirm = el("button", "btn btn-danger", actionLabel);
+  bar.append(el("span", "confirm-text", question), cancel, confirm);
+
+  nodes[0].before(bar);
+  nodes.forEach((node) => (node.hidden = true));
+  cancel.focus();
+
+  cancel.addEventListener("click", () => {
+    bar.remove();
+    nodes.forEach((node) => (node.hidden = false));
+    nodes[nodes.length - 1].focus();
+  });
+  confirm.addEventListener("click", () => {
+    confirm.disabled = true;
+    onConfirm();
+  });
+}
+
+// =======================
+// TABS
+// =======================
+
+let allTabs = [];
+let currentTabId = null;
+let collapsedGroups = new Set();
+
+function faviconFor(tab, host) {
+  const letter = el("span", "favicon favicon-letter", (host || tab.title || "?").charAt(0).toUpperCase());
+  letter.setAttribute("aria-hidden", "true");
+  if (!tab.favIconUrl) return letter;
+
+  const img = el("img", "favicon");
+  img.alt = "";
+  img.addEventListener("error", () => img.replaceWith(letter));
+  img.src = tab.favIconUrl;
+  return img;
+}
+
+function tabRow(tab) {
+  let host = "";
+  try {
+    host = new URL(tab.url).hostname.replace(/^www\./, "");
+  } catch (e) {
+    // Some tabs have no usable URL
   }
 
-  for (const groupName of groupNames) {
-    const groupDiv = document.createElement("div");
-    groupDiv.className = "group";
+  const row = el("a", "row");
+  row.href = tab.url || "#";
+  row.title = `${tab.title || ""}\n${tab.url || ""}`.trim();
+  if (tab.id === currentTabId) row.setAttribute("aria-current", "true");
+  row.append(faviconFor(tab, host), el("span", "row-title", tab.title || tab.url || "Untitled"), el("span", "row-host", host));
+  row.addEventListener("click", (e) => {
+    e.preventDefault();
+    switchToTab(tab);
+  });
+  return row;
+}
 
-    const meta = groupMeta[groupName] || groupMeta.Others;
-    groupDiv.style.borderLeft = `4px solid ${meta.color}`;
-    // Title row
-    const titleContainer = document.createElement("div");
-    titleContainer.className = "group-title";
-    titleContainer.style.display = "flex";
-    titleContainer.style.justifyContent = "space-between";
-    titleContainer.style.alignItems = "center";
+function groupSection(name, tabs, searching) {
+  const section = el("section", "group");
+  const head = el("div", "group-head");
+  const list = el("div", "group-list");
 
-    const title = document.createElement("strong");
-    title.textContent = groupName;
+  const toggle = el("button", "group-toggle");
+  toggle.type = "button";
+  const label = el("span", "", name);
+  label.append(" ", el("span", "count", tabs.length));
+  toggle.append(el("span", "icon icon-chevron"), label);
 
-    const closeBtn = document.createElement("img");
-    closeBtn.src = "icons/close.svg";
-    closeBtn.width = 14;
-    closeBtn.height = 14;
-    closeBtn.className = "delete-icon";
-    closeBtn.title = "Close all tabs in this group";
+  // A search always shows its matches, even in collapsed groups
+  const setOpen = (open) => {
+    toggle.setAttribute("aria-expanded", String(open));
+    list.hidden = !open;
+  };
+  setOpen(searching || !collapsedGroups.has(name));
 
-    closeBtn.addEventListener("click", () => {
-      const tabsToClose = groups[groupName] || [];
-      if (tabsToClose.length === 0) {
-        return;
-      }
-      const shouldClose = window.confirm(
-        `Close ${tabsToClose.length} tab${tabsToClose.length === 1 ? "" : "s"} in "${groupName}"?`
-      );
-      if (!shouldClose) {
-        return;
-      }
-      const tabIds = tabsToClose.map((tab) => tab.id).filter((id) => id != null);
-      chrome.tabs.remove(tabIds, () => {
+  toggle.addEventListener("click", () => {
+    const open = toggle.getAttribute("aria-expanded") !== "true";
+    setOpen(open);
+    if (searching) return;
+    if (open) collapsedGroups.delete(name);
+    else collapsedGroups.add(name);
+    chrome.storage.local.set({ collapsedGroups: [...collapsedGroups] });
+  });
+
+  const close = iconButton("close", searching ? `Close matching tabs in ${name}` : `Close all tabs in ${name}`);
+  close.addEventListener("click", () => {
+    const question = `Close ${countTabs(tabs.length)}${searching ? " matching your search" : ` in ${name}`}?`;
+    askInline([toggle, close], question, "Close", () => {
+      chrome.tabs.remove(tabs.map((tab) => tab.id), () => {
         // Reading lastError stops Chrome logging an error if a tab was already gone
         void chrome.runtime.lastError;
         refreshTabsAndGroups();
       });
     });
+  });
 
-    titleContainer.appendChild(title);
-    titleContainer.appendChild(closeBtn);
-    groupDiv.appendChild(titleContainer);
+  head.append(toggle, close);
+  list.append(...tabs.map(tabRow));
+  section.append(head, list);
+  return section;
+}
 
-    // Tabs list
-    (groups[groupName] || []).forEach((tab) => {
-      const tabDiv = document.createElement("div");
-      tabDiv.className = "tab-item";
+// Shows the tabs that match whatever is in the search box
+function renderTabs() {
+  const query = byId("search-box").value.trim();
+  const keyword = query.toLowerCase();
+  const matches = allTabs.filter(
+    (tab) => (tab.title || "").toLowerCase().includes(keyword) || (tab.url || "").toLowerCase().includes(keyword)
+  );
 
-      // Titles and URLs come from websites, so never insert them as HTML
-      if (tab.favIconUrl) {
-        const favicon = document.createElement("img");
-        favicon.src = tab.favIconUrl;
-        favicon.alt = "";
-        favicon.width = 16;
-        favicon.height = 16;
-        favicon.style.cssText = "vertical-align: middle; margin-right: 6px; border-radius: 3px;";
-        tabDiv.appendChild(favicon);
-      }
+  const groups = groupTabs(matches);
+  const names = Object.keys(groups).sort((a, b) => (a === "Others") - (b === "Others"));
+  byId("tab-groups").replaceChildren(...names.map((name) => groupSection(name, groups[name], query !== "")));
 
-      const link = document.createElement("a");
-      link.href = tab.url || "#";
-      link.textContent = tab.title || tab.url || "Untitled";
-      link.addEventListener("click", (e) => {
-        e.preventDefault();
-        switchToTab(tab);
-      });
-      tabDiv.appendChild(link);
+  byId("tab-count").textContent = allTabs.length;
+  const empty = byId("empty-message");
+  empty.hidden = matches.length > 0;
+  empty.textContent = query ? `No open tabs match “${query}”.` : "No open tabs.";
+}
 
-      groupDiv.appendChild(tabDiv);
+function refreshTabsAndGroups() {
+  chrome.tabs.query({ active: true, currentWindow: true }, (active) => {
+    currentTabId = active?.[0]?.id ?? null;
+    chrome.tabs.query({}, (tabs) => {
+      allTabs = tabs || [];
+      renderTabs();
     });
-
-    container.appendChild(groupDiv);
-  }
+  });
 }
 
 function switchToTab(tab) {
@@ -192,74 +249,57 @@ function switchToTab(tab) {
   });
 }
 
-let allTabs = [];
-
-// Shows the tabs that match whatever is in the search box
-function renderTabs() {
-  const keyword = (document.getElementById("search-box")?.value || "").toLowerCase();
-  const filtered = allTabs.filter(
-    (tab) =>
-      (tab.title || "").toLowerCase().includes(keyword) ||
-      (tab.url || "").toLowerCase().includes(keyword)
-  );
-  displayTabGroups(groupTabs(filtered));
-}
-
-function refreshTabsAndGroups() {
-  chrome.tabs.query({}, (tabs) => {
-    allTabs = tabs || [];
-    renderTabs();
-  });
-}
-
 // =======================
 // SESSIONS
 // =======================
 
+function sessionItem(session, index) {
+  const urls = session.urls || [];
+  const saved = session.timestamp
+    ? new Date(session.timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    : "";
+
+  const item = el("li", "session");
+  const open = el("button", "session-open");
+  open.type = "button";
+  open.title = `Open ${countTabs(urls.length)}`;
+  open.append(
+    el("span", "session-name", session.name),
+    el("span", "session-meta", [countTabs(urls.length), saved].filter(Boolean).join(", saved "))
+  );
+  open.addEventListener("click", () => urls.forEach((url) => chrome.tabs.create({ url })));
+
+  const remove = iconButton("trash", `Delete ${session.name}`);
+  remove.addEventListener("click", () => {
+    askInline([open, remove], `Delete “${session.name}”?`, "Delete", () => deleteSession(index));
+  });
+
+  item.append(open, remove);
+  return item;
+}
+
 function loadSessions() {
-  chrome.storage.local.get({ sessions: [] }, (result) => {
-    const list = document.getElementById("saved-sessions");
-    if (!list) return;
+  chrome.storage.local.get({ sessions: [] }, ({ sessions }) => {
+    // Newest first, keeping each session's stored position for deletion
+    byId("saved-sessions").replaceChildren(...sessions.map(sessionItem).reverse());
+    byId("session-count").textContent = sessions.length;
+    byId("sessions-empty").hidden = sessions.length > 0;
+  });
+}
 
-    list.innerHTML = "";
-
-    (result.sessions || []).forEach((session, index) => {
-      const li = document.createElement("li");
-      li.className = "session-entry";
-
-      const sessionLink = document.createElement("span");
-      const when = session.timestamp ? new Date(session.timestamp).toLocaleString() : "";
-      sessionLink.textContent = `${session.name}${when ? ` (${when})` : ""}`;
-      sessionLink.className = "session-name";
-
-      sessionLink.addEventListener("click", () => {
-        (session.urls || []).forEach((url) => chrome.tabs.create({ url }));
-      });
-
-      const deleteIcon = document.createElement("img");
-      deleteIcon.src = "icons/trash.svg";
-      deleteIcon.width = 16;
-      deleteIcon.height = 16;
-      deleteIcon.className = "delete-icon";
-      deleteIcon.title = "Delete session";
-
-      deleteIcon.addEventListener("click", (e) => {
-        e.stopPropagation();
-        deleteSession(index);
-      });
-
-      li.appendChild(sessionLink);
-      li.appendChild(deleteIcon);
-      list.appendChild(li);
+function saveSession(name) {
+  chrome.tabs.query({}, (tabs) => {
+    const urls = tabs.map((tab) => tab.url).filter(Boolean);
+    const session = { name, urls, timestamp: new Date().toISOString() };
+    chrome.storage.local.get({ sessions: [] }, ({ sessions }) => {
+      chrome.storage.local.set({ sessions: [...sessions, session] }, loadSessions);
     });
   });
 }
 
 function deleteSession(index) {
-  chrome.storage.local.get({ sessions: [] }, (result) => {
-    const updated = [...(result.sessions || [])];
-    updated.splice(index, 1);
-    chrome.storage.local.set({ sessions: updated }, () => loadSessions());
+  chrome.storage.local.get({ sessions: [] }, ({ sessions }) => {
+    chrome.storage.local.set({ sessions: sessions.filter((_, i) => i !== index) }, loadSessions);
   });
 }
 
@@ -267,70 +307,36 @@ function deleteSession(index) {
 // DOM WIRING
 // =======================
 
+function showView(view) {
+  for (const name of ["tabs", "sessions"]) {
+    byId(`view-${name}`).setAttribute("aria-selected", String(name === view));
+    byId(`panel-${name}`).hidden = name !== view;
+  }
+  byId(view === "tabs" ? "search-box" : "session-name").focus();
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-  // Initial render
-  refreshTabsAndGroups();
+  chrome.storage.local.get({ collapsedGroups: [] }, (saved) => {
+    collapsedGroups = new Set(saved.collapsedGroups);
+    refreshTabsAndGroups();
+  });
   loadSessions();
 
-  // Search
-  const searchBox = document.getElementById("search-box");
-  if (searchBox) {
-    searchBox.addEventListener("input", renderTabs);
-  }
+  byId("view-tabs").addEventListener("click", () => showView("tabs"));
+  byId("view-sessions").addEventListener("click", () => showView("sessions"));
+  byId("search-box").addEventListener("input", renderTabs);
 
-  // Search icon focuses the search box
-  document.getElementById("btn-focus-search")?.addEventListener("click", () => {
-    searchBox?.focus();
+  const nameInput = byId("session-name");
+  const saveButton = byId("save-session");
+  nameInput.addEventListener("input", () => {
+    saveButton.disabled = !nameInput.value.trim();
   });
-
-  // Save session
-  const saveBtn = document.getElementById("save-session");
-  if (saveBtn) {
-    saveBtn.addEventListener("click", () => {
-      const nameEl = document.getElementById("session-name");
-      const sessionName = (nameEl?.value || "").trim();
-
-      if (!sessionName) {
-        alert("Please enter a session name.");
-        return;
-      }
-
-      chrome.tabs.query({}, (tabs) => {
-        const urls = (tabs || []).map((tab) => tab.url).filter(Boolean);
-        const timestamp = new Date().toISOString();
-
-        const sessionData = { name: sessionName, urls, timestamp };
-
-        chrome.storage.local.get({ sessions: [] }, (result) => {
-          const updatedSessions = [...(result.sessions || []), sessionData];
-          chrome.storage.local.set({ sessions: updatedSessions }, () => {
-            if (nameEl) nameEl.value = "";
-            loadSessions();
-          });
-        });
-      });
-    });
-  }
-
-  // Toggle session input
-  const toggleBtn = document.getElementById("toggle-session-input");
-  if (toggleBtn) {
-    toggleBtn.addEventListener("click", () => {
-      const inputGroup = document.getElementById("session-input-group");
-      if (!inputGroup) return;
-
-      inputGroup.style.display = inputGroup.style.display === "none" ? "block" : "none";
-    });
-  }
-
-  // Cancel session
-  const cancelBtn = document.getElementById("cancel-session");
-  if (cancelBtn) {
-    cancelBtn.addEventListener("click", () => {
-      const nameEl = document.getElementById("session-name");
-      const inputGroup = document.getElementById("session-input-group");
-      if (nameEl) nameEl.value = "";
-      if (inputGroup) inputGroup.style.display = "none";
-    });
-  }
+  byId("session-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = nameInput.value.trim();
+    if (!name) return;
+    saveSession(name);
+    nameInput.value = "";
+    saveButton.disabled = true;
+  });
 });
