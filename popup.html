@@ -1,39 +1,87 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+
 <head>
+  <meta charset="utf-8" />
+  <meta content="width=device-width, initial-scale=1.0" name="viewport" />
   <title>CodexTab</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <h2>Tab Groups</h2>
-  <!-- 🔌 AI Settings -->
-<div id="ai-settings">
-    <label>
-      <input type="checkbox" id="enable-ai" />
-      Enable AI Group Naming
-    </label>
-    <input type="text" id="api-key" placeholder="Paste your OpenAI API key..." style="display:none;" />
-  </div>
-  
-  <input type="text" id="search-box" placeholder="Search tabs..." />
-  <div id="session-controls">
-    <button id="toggle-session-input">Save Session</button>
-    <div id="session-input-group" style="display: none;">
-      <input type="text" id="session-name" placeholder="Name this session..." />
-      <button id="save-session">Confirm Save</button>
-      <button id="cancel-session">Cancel</button>
 
+<body>
+  <div class="app">
+    <!-- Sticky Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="app-icon">CT</div>
+        <div>
+          <div class="topbar-title">Tab Groups</div>
+          <div class="topbar-sub">Your library of tabs</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="icon-btn" id="btn-focus-search" title="Search">🔎</button>
+        <button class="icon-btn" id="toggle-session-input" title="Save session">＋</button>
+      </div>
+    </header>
+
+    <!-- AI Toggle -->
+    <section class="card">
+      <div class="row">
+        <div>
+          <div class="row-title">Smart Group Naming</div>
+          <div class="row-subtitle">Offline keyword-based naming</div>
+        </div>
+
+        <label class="switch">
+          <input type="checkbox" id="enable-ai" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <!-- keep hidden for compatibility -->
+      <input type="text" id="api-key" placeholder="Paste your OpenAI API key..." style="display:none;" />
+    </section>
+
+    <!-- Search -->
+    <section class="card">
+      <div class="search-pill">
+        <span class="pill-icon">🔎</span>
+        <input id="search-box" type="text" placeholder="Search tabs..." />
+      </div>
+    </section>
+
+    <!-- Sessions -->
+    <section class="card">
+      <div id="session-input-group" class="session-edit" style="display:none;">
+        <input type="text" id="session-name" placeholder="Save current session..." />
+        <div class="session-actions">
+          <button id="save-session" class="btn btn-green">Save</button>
+          <button id="cancel-session" class="btn btn-ghost">Cancel</button>
+        </div>
+        <div class="divider"></div>
+      </div>
+
+      <div class="section-title">Saved Sessions</div>
+      <ul id="saved-sessions" class="chips"></ul>
+    </section>
+
+    <!-- Empty -->
+    <div id="empty-message" class="empty" style="display:none;">
+      <div class="empty-title">No tabs to display</div>
+      <div class="empty-sub">Open a few tabs and come back.</div>
     </div>
-    <h4>Saved Sessions</h4>
-    <ul id="saved-sessions"></ul>
+
+    <!-- Groups -->
+    <main id="tab-groups" class="library"></main>
+
+    <footer class="footer">
+      Tip: click a group title to collapse / expand.
+    </footer>
   </div>
-  
-  <div id="empty-message" style="display: none; text-align: center; color: #888; margin-top: 20px;">
-    No tabs to display
-  </div>
-  
-  <div id="tab-groups"></div>
+
   <script src="popup.js"></script>
 </body>
-</html>
 
+</html>
