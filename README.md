@@ -1,5 +1,5 @@
-# CodexTabManager
-A lightweight Chrome extension to organize browser tabs into smart domain-based groups and manage tab sessions efficiently.
+# Tabgrove
+A lightweight Chrome extension to sort browser tabs into groups and save tab sessions. Common sites are grouped automatically, and you can make, rename and rearrange groups yourself.
 
 Tab grouping + session manager Chrome extension.
 

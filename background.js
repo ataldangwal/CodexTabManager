@@ -1,2 +1,2 @@
 // background.js - required for future features (like Trello/Jira)
-console.log("CodexTab background service running...");
+console.log("Tabgrove background service running...");
