@@ -90,6 +90,7 @@ function iconButton(icon, label) {
   button.type = "button";
   button.title = label;
   button.setAttribute("aria-label", label);
+  if (icon === "close" || icon === "trash") button.classList.add("is-danger");
   button.appendChild(el("span", `icon icon-${icon}`));
   return button;
 }
@@ -148,7 +149,7 @@ function nameForm({ value = "", groupId = null, onSave, onCancel, onDelete }) {
     remove.addEventListener("click", () => finish(onDelete));
     form.append(remove);
   }
-  form.append(el("button", "btn btn-small-primary", "Save"));
+  form.append(el("button", "btn btn-primary", "Save"));
 
   input.addEventListener("input", () => input.setCustomValidity(""));
   input.addEventListener("keydown", (e) => {
@@ -195,18 +196,19 @@ const AUTO_GROUPS = [
   "Others",
 ];
 const MAX_PLACED_PAGES = 500;
+const HUES = 8;
 
-let customGroups = []; // [{ id, name }]
+let customGroups = []; // [{ id, name, hue }]
 let groupNames = {}; // automatic group -> the user's name for it
 let siteRules = {}; // site -> group id
 let placedPages = {}; // page URL -> group id, so placements survive a browser restart
 let placedTabs = {}; // tab id -> group id, so a tab keeps its group as it moves between pages
 
 function loadGroups(callback) {
-  const defaults = { customGroups: [], groupNames: {}, siteRules: {}, placedPages: {}, collapsedGroups: [] };
+  const defaults = { customGroups: [], groupNames: {}, siteRules: {}, placedPages: {} };
   chrome.storage.local.get(defaults, (saved) => {
     ({ customGroups, groupNames, siteRules, placedPages } = saved);
-    collapsedGroups = new Set(saved.collapsedGroups);
+    customGroups.forEach((group) => (group.hue ??= nextHue())); // groups made before colours existed
     chrome.storage.session.get({ placedTabs: {} }, (session) => {
       placedTabs = session.placedTabs;
       callback();
@@ -222,7 +224,6 @@ function saveGroups() {
     groupNames,
     siteRules,
     placedPages,
-    collapsedGroups: [...collapsedGroups],
   });
   chrome.storage.session.set({ placedTabs });
 }
@@ -234,6 +235,20 @@ const allGroupIds = () => [...customGroups.map((group) => group.id), ...AUTO_GRO
 
 function groupLabel(id) {
   return customGroups.find((group) => group.id === id)?.name ?? groupNames[id] ?? id;
+}
+
+function hueClass(id) {
+  if (id === "Others") return "hue-none";
+  const custom = customGroups.find((group) => group.id === id);
+  // Automatic groups count from the end so they rarely match the user's first groups
+  return `hue-${custom ? custom.hue : HUES - 1 - (AUTO_GROUPS.indexOf(id) % HUES)}`;
+}
+
+// The colour the user's groups have used least
+function nextHue() {
+  const uses = Array(HUES).fill(0);
+  customGroups.forEach((group) => group.hue != null && uses[group.hue]++);
+  return uses.indexOf(Math.min(...uses));
 }
 
 function siteOf(tab) {
@@ -300,7 +315,7 @@ function deleteGroup(id) {
   siteRules = without(siteRules);
   placedPages = without(placedPages);
   placedTabs = without(placedTabs);
-  collapsedGroups.delete(id);
+  if (view === id) view = "all";
   saveGroups();
   renderTabs();
   showNotice(`Deleted ${name}. Its tabs are still open.`);
@@ -313,7 +328,7 @@ function startNewGroup(tab) {
     nameForm({
       onSave: (name) => {
         slot.replaceChildren();
-        const group = { id: `custom:${crypto.randomUUID()}`, name };
+        const group = { id: `custom:${crypto.randomUUID()}`, name, hue: nextHue() };
         customGroups.push(group);
         if (tab) {
           moveTab(tab, group.id);
@@ -325,7 +340,7 @@ function startNewGroup(tab) {
       onCancel: () => slot.replaceChildren(),
     })
   );
-  slot.closest(".scroll").scrollTop = 0;
+  slot.scrollIntoView({ block: "nearest" });
 }
 
 let noticeTimer;
@@ -428,18 +443,23 @@ function moveMenu(tab) {
 
 let allTabs = [];
 let currentTabId = null;
-let collapsedGroups = new Set();
+let view = "all"; // "all", "sessions" or a group id
 
 function faviconFor(tab, host) {
-  const letter = el("span", "favicon favicon-letter", (host || tab.title || "?").charAt(0).toUpperCase());
-  letter.setAttribute("aria-hidden", "true");
-  if (!tab.favIconUrl) return letter;
+  const letter = (host || tab.title || "?").charAt(0).toUpperCase();
+  const tile = el("span", `favicon ${hueClass(groupOf(tab))}`);
+  tile.setAttribute("aria-hidden", "true");
+  if (!tab.favIconUrl) {
+    tile.textContent = letter;
+    return tile;
+  }
 
-  const img = el("img", "favicon");
+  const img = el("img");
   img.alt = "";
-  img.addEventListener("error", () => img.replaceWith(letter));
+  img.addEventListener("error", () => (tile.textContent = letter));
   img.src = tab.favIconUrl;
-  return img;
+  tile.append(img);
+  return tile;
 }
 
 function tabRow(tab) {
@@ -450,7 +470,9 @@ function tabRow(tab) {
   link.title = `${tab.title || ""}\n${tab.url || ""}`.trim();
   link.draggable = false;
   if (tab.id === currentTabId) link.setAttribute("aria-current", "true");
-  link.append(faviconFor(tab, host), el("span", "row-title", tab.title || tab.url || "Untitled"), el("span", "row-host", host));
+  const text = el("span", "row-text");
+  text.append(el("span", "row-title", tab.title || tab.url || "Untitled"), el("span", "row-host", host));
+  link.append(faviconFor(tab, host), text);
   link.addEventListener("click", (e) => {
     e.preventDefault();
     switchToTab(tab);
@@ -460,33 +482,66 @@ function tabRow(tab) {
   return row;
 }
 
-function groupSection(id, tabs, searching) {
-  const name = groupLabel(id);
-  const section = el("section", "group");
-  const head = el("div", "group-head");
-  const list = el("div", "group-list");
+function acceptTabs(node, id) {
+  makeDropTarget(node, (tab) => groupOf(tab) !== id, (tab) => moveTab(tab, id));
+}
 
-  const toggle = el("button", "group-toggle");
-  toggle.type = "button";
-  const label = el("span", "", name);
-  label.append(" ", el("span", "count", tabs.length));
-  toggle.append(el("span", "icon icon-chevron"), label);
-
-  // A search always shows its matches, even in collapsed groups
-  const setOpen = (open) => {
-    toggle.setAttribute("aria-expanded", String(open));
-    list.hidden = !open;
-  };
-  setOpen(searching || !collapsedGroups.has(id));
-
-  toggle.addEventListener("click", () => {
-    const open = toggle.getAttribute("aria-expanded") !== "true";
-    setOpen(open);
-    if (searching) return;
-    if (open) collapsedGroups.delete(id);
-    else collapsedGroups.add(id);
-    chrome.storage.local.set({ collapsedGroups: [...collapsedGroups] });
+function sideItem(id, label, mark, count) {
+  const item = el("button", "side-item");
+  item.type = "button";
+  item.dataset.view = id;
+  item.title = label;
+  if (view === id) item.setAttribute("aria-current", "page");
+  const markBox = el("span", "side-mark");
+  markBox.append(mark);
+  item.append(markBox, el("span", "side-label", label), el("span", "count", count));
+  item.addEventListener("click", () => {
+    showView(id);
+    // The list was redrawn, so put keyboard focus back where it was
+    document.querySelector(`.side-item[data-view="${CSS.escape(id)}"]`)?.focus();
   });
+  return item;
+}
+
+function renderSidebar(groups) {
+  // Empty groups the user made stay visible so tabs can be dragged in
+  const ids = allGroupIds().filter((id) => groups[id] || isCustom(id));
+  const items = ids.map((id) => {
+    const item = sideItem(id, groupLabel(id), el("span", `dot ${hueClass(id)}`), groups[id]?.length ?? 0);
+    acceptTabs(item, id);
+    return item;
+  });
+  byId("side-groups").replaceChildren(
+    sideItem("all", "All tabs", el("span", "icon icon-grid"), allTabs.length),
+    ...items
+  );
+  if (view === "sessions") byId("view-sessions").setAttribute("aria-current", "page");
+  else byId("view-sessions").removeAttribute("aria-current");
+}
+
+// One group among several, under a small heading that opens it
+function groupSection(id, tabs) {
+  const section = el("section", "group");
+  const heading = el("button", "subheading");
+  heading.type = "button";
+  heading.title = `Show only ${groupLabel(id)}`;
+  heading.append(
+    el("span", `dot ${hueClass(id)}`),
+    el("span", "subheading-name", groupLabel(id)),
+    el("span", "count", tabs.length)
+  );
+  heading.addEventListener("click", () => showView(id));
+  section.append(heading, ...tabs.map(tabRow));
+  acceptTabs(section, id);
+  return section;
+}
+
+// A single open group, with its controls
+function groupPage(id, tabs) {
+  const name = groupLabel(id);
+  const page = el("section", "group");
+  const heading = el("div", "heading");
+  const title = el("h1", "heading-name", name);
 
   const rename = iconButton("pencil", `Rename ${name}`);
   rename.addEventListener("click", () => {
@@ -497,50 +552,79 @@ function groupSection(id, tabs, searching) {
       onCancel: renderTabs,
       onDelete: isCustom(id) ? () => deleteGroup(id) : null,
     });
-    head.replaceChildren(form);
+    heading.replaceChildren(form);
   });
+  heading.append(title, rename);
 
-  const close = iconButton("close", searching ? `Close matching tabs in ${name}` : `Close all tabs in ${name}`);
-  close.addEventListener("click", () => {
-    const question = `Close ${countTabs(tabs.length)}${searching ? " matching your search" : ` in ${name}`}?`;
-    askInline([toggle, rename, close], question, "Close", () => {
-      chrome.tabs.remove(tabs.map((tab) => tab.id), () => {
-        // Reading lastError stops Chrome logging an error if a tab was already gone
-        void chrome.runtime.lastError;
-        refreshTabsAndGroups();
-      });
-    });
-  });
-
-  head.append(toggle, rename);
   if (tabs.length > 0) {
-    head.append(close);
-    list.append(...tabs.map(tabRow));
-  } else {
-    list.append(el("p", "group-empty", "Drag tabs here"));
+    const close = iconButton("close", `Close all tabs in ${name}`);
+    close.addEventListener("click", () => {
+      askInline([title, rename, close], `Close ${countTabs(tabs.length)} in ${name}?`, "Close", () => closeTabs(tabs));
+    });
+    heading.append(close);
   }
-  makeDropTarget(section, (tab) => groupOf(tab) !== id, (tab) => moveTab(tab, id));
-  section.append(head, list);
-  return section;
+
+  page.append(heading, ...tabs.map(tabRow));
+  return page;
 }
 
-// Shows the tabs that match whatever is in the search box
+// Search results, with a way to close everything that matched
+function searchPage(groups, matches) {
+  const heading = el("div", "heading");
+  const title = el("h1", "heading-name", `${countTabs(matches.length)} found`);
+  const close = iconButton("close", "Close these tabs");
+  close.addEventListener("click", () => {
+    askInline([title, close], `Close ${countTabs(matches.length)} matching your search?`, "Close", () =>
+      closeTabs(matches)
+    );
+  });
+  heading.append(title, close);
+  return [heading, ...listGroups(groups)];
+}
+
+function listGroups(groups) {
+  return allGroupIds()
+    .filter((id) => groups[id])
+    .map((id) => groupSection(id, groups[id]));
+}
+
+function closeTabs(tabs) {
+  chrome.tabs.remove(tabs.map((tab) => tab.id), () => {
+    // Reading lastError stops Chrome logging an error if a tab was already gone
+    void chrome.runtime.lastError;
+    refreshTabsAndGroups();
+  });
+}
+
 function renderTabs() {
   const query = byId("search-box").value.trim();
-  const keyword = query.toLowerCase();
-  const matches = allTabs.filter(
-    (tab) => (tab.title || "").toLowerCase().includes(keyword) || (tab.url || "").toLowerCase().includes(keyword)
-  );
+  const groups = groupTabs(allTabs);
 
-  const groups = groupTabs(matches);
-  // Empty groups the user made stay visible so tabs can be dragged in
-  const ids = allGroupIds().filter((id) => groups[id] || (isCustom(id) && !query));
-  byId("tab-groups").replaceChildren(...ids.map((id) => groupSection(id, groups[id] || [], query !== "")));
+  // An automatic group disappears once its last tab is gone
+  if (view !== "all" && view !== "sessions" && !groups[view] && !isCustom(view)) view = "all";
 
-  byId("tab-count").textContent = allTabs.length;
-  const empty = byId("empty-message");
-  empty.hidden = ids.length > 0;
-  empty.textContent = query ? `No open tabs match “${query}”.` : "No open tabs.";
+  renderSidebar(groups);
+
+  let content = [];
+  let emptyText = "";
+  if (query) {
+    const keyword = query.toLowerCase();
+    const matches = allTabs.filter(
+      (tab) => (tab.title || "").toLowerCase().includes(keyword) || (tab.url || "").toLowerCase().includes(keyword)
+    );
+    if (matches.length > 0) content = searchPage(groupTabs(matches), matches);
+    else emptyText = `No open tabs match “${query}”.`;
+  } else if (view === "all") {
+    content = listGroups(groups);
+    if (allTabs.length === 0) emptyText = "No open tabs.";
+  } else if (view !== "sessions") {
+    content = [groupPage(view, groups[view] || [])];
+    if (!groups[view]) emptyText = "Nothing here yet. Open All tabs and drag a tab onto this group.";
+  }
+
+  byId("tab-groups").replaceChildren(...content);
+  byId("empty-message").hidden = !emptyText;
+  byId("empty-message").textContent = emptyText;
 }
 
 function refreshTabsAndGroups() {
@@ -622,21 +706,36 @@ function deleteSession(index) {
 // DOM WIRING
 // =======================
 
-function showView(view) {
-  for (const name of ["tabs", "sessions"]) {
-    byId(`view-${name}`).setAttribute("aria-selected", String(name === view));
-    byId(`panel-${name}`).hidden = name !== view;
+function showView(next) {
+  view = next;
+  byId("search-box").value = "";
+  byId("notice").hidden = true;
+  byId("panel-tabs").hidden = view === "sessions";
+  byId("panel-sessions").hidden = view !== "sessions";
+  byId("tab-scroll").scrollTop = 0;
+  renderTabs();
+}
+
+// Searching always covers every tab, whichever group is open
+function search() {
+  if (byId("search-box").value.trim() && view !== "all") {
+    view = "all";
+    byId("panel-tabs").hidden = false;
+    byId("panel-sessions").hidden = true;
   }
-  byId(view === "tabs" ? "search-box" : "session-name").focus();
+  byId("tab-scroll").scrollTop = 0;
+  renderTabs();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   loadGroups(refreshTabsAndGroups);
   loadSessions();
 
-  byId("view-tabs").addEventListener("click", () => showView("tabs"));
-  byId("view-sessions").addEventListener("click", () => showView("sessions"));
-  byId("search-box").addEventListener("input", renderTabs);
+  byId("view-sessions").addEventListener("click", () => {
+    showView("sessions");
+    byId("session-name").focus();
+  });
+  byId("search-box").addEventListener("input", search);
   byId("new-group").addEventListener("click", () => startNewGroup());
   makeDropTarget(byId("new-group"), () => true, startNewGroup);
 
