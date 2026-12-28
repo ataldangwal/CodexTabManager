@@ -9,51 +9,55 @@
 </head>
 
 <body>
-  <header class="top">
-    <div class="views" role="tablist" aria-label="View">
-      <button class="view-btn" id="view-tabs" role="tab" aria-selected="true" aria-controls="panel-tabs">
-        Tabs <span class="count" id="tab-count"></span>
-      </button>
-      <button class="view-btn" id="view-sessions" role="tab" aria-selected="false" aria-controls="panel-sessions">
-        Sessions <span class="count" id="session-count"></span>
+  <nav class="side" aria-label="Groups">
+    <div class="side-scroll">
+      <div id="side-groups"></div>
+      <div id="new-group-slot"></div>
+      <button class="side-item side-new" id="new-group" type="button">
+        <span class="side-mark"><span class="icon icon-plus"></span></span>New group
       </button>
     </div>
-  </header>
+    <button class="side-item" id="view-sessions" type="button">
+      <span class="side-mark"><span class="icon icon-bookmark"></span></span>
+      <span class="side-label">Sessions</span>
+      <span class="count" id="session-count"></span>
+    </button>
+  </nav>
 
-  <section class="panel" id="panel-tabs" role="tabpanel" aria-labelledby="view-tabs">
+  <main class="main">
     <div class="bar">
       <label class="field">
         <span class="icon icon-search"></span>
-        <input id="search-box" type="search" placeholder="Search by title or address" aria-label="Search tabs"
+        <input id="search-box" type="search" placeholder="Search all tabs" aria-label="Search all tabs"
           autocomplete="off" spellcheck="false" autofocus />
       </label>
-      <button class="btn btn-new" id="new-group" type="button">
-        <span class="icon icon-plus"></span>New group
-      </button>
     </div>
-    <div class="scroll">
-      <div id="new-group-slot"></div>
-      <p class="empty" id="empty-message" hidden></p>
-      <div id="tab-groups"></div>
-    </div>
-    <div class="notice" id="notice" role="status" hidden></div>
-  </section>
 
-  <section class="panel" id="panel-sessions" role="tabpanel" aria-labelledby="view-sessions" hidden>
-    <form class="bar" id="session-form">
-      <label class="field">
-        <input id="session-name" type="text" placeholder="Name this session" aria-label="Session name"
-          autocomplete="off" />
-      </label>
-      <button class="btn btn-primary" id="save-session" type="submit" disabled>Save tabs</button>
-    </form>
-    <div class="scroll">
-      <p class="empty" id="sessions-empty" hidden>
-        No saved sessions yet. Name one above to save every open tab and reopen them later.
-      </p>
-      <ul id="saved-sessions"></ul>
-    </div>
-  </section>
+    <section class="panel" id="panel-tabs">
+      <div class="scroll" id="tab-scroll">
+        <div id="tab-groups"></div>
+        <p class="empty" id="empty-message" hidden></p>
+      </div>
+      <div class="notice" id="notice" role="status" hidden></div>
+    </section>
+
+    <section class="panel" id="panel-sessions" hidden>
+      <div class="heading"><h1 class="heading-name">Sessions</h1></div>
+      <form class="bar" id="session-form">
+        <label class="field">
+          <input id="session-name" type="text" placeholder="Name this session" aria-label="Session name"
+            autocomplete="off" />
+        </label>
+        <button class="btn btn-primary btn-tall" id="save-session" type="submit" disabled>Save all tabs</button>
+      </form>
+      <div class="scroll">
+        <p class="empty" id="sessions-empty" hidden>
+          No saved sessions yet. Name one above to save every open tab and reopen them later.
+        </p>
+        <ul id="saved-sessions"></ul>
+      </div>
+    </section>
+  </main>
 
   <script src="popup.js"></script>
 </body>
