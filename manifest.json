@@ -3,6 +3,7 @@
   "name": "Tabgrove – Tab Groups & Sessions",
   "version": "1.0",
   "description": "Sort your open tabs into your own groups, search them all, and save sessions to reopen later.",
+  "minimum_chrome_version": "120",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -11,7 +12,8 @@
   },
   "permissions": [
     "tabs",
-    "storage"
+    "storage",
+    "unlimitedStorage"
   ],
   "action": {
     "default_popup": "popup.html",
