@@ -76,6 +76,9 @@ button {
 .icon-search { --src: url("icons/search.svg"); }
 .icon-chevron { --src: url("icons/chevron.svg"); }
 .icon-close { --src: url("icons/close.svg"); }
+.icon-plus { --src: url("icons/plus.svg"); }
+.icon-pencil { --src: url("icons/pencil.svg"); }
+.icon-move { --src: url("icons/move.svg"); }
 .icon-trash { --src: url("icons/trash.svg"); }
 
 /* View switcher */
@@ -213,6 +216,88 @@ button {
   cursor: default;
 }
 
+.btn-new {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 0 10px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.btn-new:hover {
+  background: var(--line);
+}
+
+.btn-new .icon {
+  pointer-events: none;
+}
+
+.btn-small-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn-small-primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+.btn-quiet-danger {
+  color: var(--danger);
+}
+
+/* Naming a group */
+.name-form {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.name-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  outline: 0;
+  background: var(--bg);
+  font-weight: 600;
+}
+
+/* Result of a move, with the option to make it permanent */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px 0 16px;
+  border-top: 1px solid var(--line);
+}
+
+.notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.notice-text,
+.notice-action {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.notice-action {
+  flex: 0 1 auto;
+  min-width: 80px;
+  color: var(--accent);
+}
+
 /* Groups */
 .group + .group {
   margin-top: 4px;
@@ -264,7 +349,8 @@ button {
   color: var(--muted);
 }
 
-.group-head .icon-close {
+.group-head .icon-btn .icon,
+.notice .icon {
   width: 12px;
   height: 12px;
 }
@@ -273,13 +359,24 @@ button {
   background: var(--hover);
 }
 
-.icon-btn:hover {
+.icon-btn:hover,
+.icon-btn:focus-within {
   background: var(--hover);
+  color: var(--text);
+}
+
+.icon-btn:has(.icon-close):hover,
+.icon-btn:has(.icon-trash):hover {
   color: var(--danger);
 }
 
 /* Rows */
 .row {
+  position: relative;
+  border-radius: 6px;
+}
+
+.row-link {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -290,11 +387,83 @@ button {
   text-decoration: none;
 }
 
+/* The move button takes the place of the site name */
+.move {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  opacity: 0;
+}
+
+.move select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.move select option,
+.move select hr {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.move:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.row:hover .move,
+.row:focus-within .move {
+  opacity: 1;
+}
+
+.row:hover .row-host,
+.row:focus-within .row-host {
+  visibility: hidden;
+}
+
+/* Dragging */
+.dragged {
+  opacity: 0.4;
+}
+
+.group {
+  border-radius: 8px;
+}
+
+.group.drop {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.group.drop,
+.group.drop .group-head {
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+
+.dragging .btn-new {
+  outline: 1px dashed var(--accent);
+  color: var(--accent);
+}
+
+.btn-new.drop {
+  outline: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+}
+
+.group-empty {
+  margin: 0;
+  padding: 7px 8px 7px 32px;
+  color: var(--muted);
+}
+
 .row:hover {
   background: var(--hover);
 }
 
-.row[aria-current] {
+.row-link[aria-current] {
   background: color-mix(in srgb, var(--accent) 13%, var(--bg));
 }
 
