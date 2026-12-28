@@ -410,31 +410,104 @@ function makeDraggable(row, tab) {
   });
 }
 
-// The same move without dragging, for keyboards and long lists
-function moveMenu(tab) {
-  const menu = el("span", "icon-btn move");
-  const select = el("select");
-  select.title = "Move to group";
-  select.setAttribute("aria-label", `Move ${tab.title || "tab"} to group`);
+// =======================
+// MOVE MENU
+// =======================
 
+// The same move without dragging. One menu is shared by every tab.
+let menuButton = null; // the button the menu is open for
+
+function moveButton(tab) {
+  const button = iconButton("move", "Move to group");
+  button.setAttribute("aria-haspopup", "menu");
+  button.setAttribute("aria-expanded", "false");
+  // Links the two, so pressing the button isn't treated as a click outside the menu
+  button.popoverTargetElement = byId("move-menu");
+  button.addEventListener("click", (e) => {
+    e.preventDefault(); // opened below instead, once it has been filled in
+    const wasOpen = menuButton === button;
+    byId("move-menu").hidePopover();
+    if (!wasOpen) openMoveMenu(button, tab);
+  });
+  return button;
+}
+
+function menuItem(label, mark, checked, onChoose) {
+  const item = el("button", "menu-item");
+  item.type = "button";
+  item.tabIndex = -1;
+  item.title = label;
+  item.setAttribute("role", checked == null ? "menuitem" : "menuitemradio");
+  if (checked != null) item.setAttribute("aria-checked", String(checked));
+  const markBox = el("span", "side-mark");
+  markBox.append(mark);
+  item.append(markBox, el("span", "side-label", label));
+  if (checked) item.append(el("span", "icon icon-check"));
+  item.addEventListener("click", () => {
+    byId("move-menu").hidePopover();
+    if (!checked) onChoose();
+  });
+  return item;
+}
+
+function openMoveMenu(button, tab) {
+  const menu = byId("move-menu");
   const current = groupOf(tab);
-  allGroupIds().forEach((id) => select.append(new Option(groupLabel(id), id, id === current, id === current)));
-  select.append(el("hr"), new Option("New group…", "new"));
+  const used = groupTabs(allTabs);
+  // The groups in the sidebar, plus the tab's usual group so it can always go back
+  const ids = allGroupIds().filter((id) => used[id] || isCustom(id) || id === defaultGroup(tab));
 
-  // Arrow keys would otherwise move the tab on every press
-  select.addEventListener("keydown", (e) => {
-    if (!e.key.startsWith("Arrow")) return;
-    e.preventDefault();
-    select.showPicker();
+  const list = el("div", "menu-list");
+  list.append(
+    ...ids.map((id) =>
+      menuItem(groupLabel(id), el("span", `dot ${hueClass(id)}`), id === current, () => moveTab(tab, id))
+    )
+  );
+  const create = menuItem("New group", el("span", "icon icon-plus"), null, () => startNewGroup(tab));
+  create.classList.add("menu-new");
+  menu.replaceChildren(el("div", "menu-title", "Move to"), list, create);
+  menu.showPopover();
+
+  // Below the button if there is room, otherwise above it
+  const anchor = button.getBoundingClientRect();
+  const { width, height } = menu.getBoundingClientRect();
+  const below = anchor.bottom + 4;
+  const top = below + height <= innerHeight - 8 ? below : anchor.top - height - 4;
+  menu.style.left = `${Math.max(8, anchor.right - width)}px`;
+  menu.style.top = `${Math.max(8, top)}px`;
+
+  menuButton = button;
+  button.setAttribute("aria-expanded", "true");
+  (menu.querySelector("[aria-checked=true]") || menu.querySelector(".menu-item")).focus();
+}
+
+function setUpMoveMenu() {
+  const menu = byId("move-menu");
+  menu.addEventListener("beforetoggle", (e) => {
+    if (e.newState !== "closed") return;
+    menuButton?.setAttribute("aria-expanded", "false");
+    menuButton = null;
   });
-  select.addEventListener("change", () => {
-    const choice = select.value;
-    select.value = current;
-    if (choice === "new") startNewGroup(tab);
-    else moveTab(tab, choice);
+  menu.addEventListener("keydown", (e) => {
+    const items = [...menu.querySelectorAll(".menu-item")];
+    const at = items.indexOf(document.activeElement);
+    const next = {
+      ArrowDown: items[(at + 1) % items.length],
+      ArrowUp: items[(at - 1 + items.length) % items.length],
+      Home: items[0],
+      End: items[items.length - 1],
+    }[e.key];
+    if (next) {
+      e.preventDefault();
+      next.focus();
+    } else if (e.key === "Escape" || e.key === "Tab") {
+      e.preventDefault(); // Escape would otherwise close the popup
+      const button = menuButton;
+      menu.hidePopover();
+      button?.focus();
+    }
   });
-  menu.append(el("span", "icon icon-move"), select);
-  return menu;
+  byId("tab-scroll").addEventListener("scroll", () => menu.hidePopover());
 }
 
 // =======================
@@ -477,7 +550,11 @@ function tabRow(tab) {
     e.preventDefault();
     switchToTab(tab);
   });
-  row.append(link, moveMenu(tab));
+  const actions = el("div", "row-actions");
+  const close = iconButton("close", "Close tab");
+  close.addEventListener("click", () => closeTabs([tab]));
+  actions.append(moveButton(tab), close);
+  row.append(link, actions);
   makeDraggable(row, tab);
   return row;
 }
@@ -730,6 +807,7 @@ function search() {
 document.addEventListener("DOMContentLoaded", () => {
   loadGroups(refreshTabsAndGroups);
   loadSessions();
+  setUpMoveMenu();
 
   byId("view-sessions").addEventListener("click", () => {
     showView("sessions");
