@@ -9,6 +9,35 @@
 </head>
 
 <body>
+  <section class="welcome" id="welcome" aria-labelledby="welcome-title" hidden>
+    <img src="icons/icon48.png" alt="" width="48" height="48" />
+    <h1 id="welcome-title">Before Tabgrove reads your tabs</h1>
+    <p>Tabgrove needs some of your browsing data to work. Here is what it uses and why.</p>
+    <dl>
+      <dt>What it reads</dt>
+      <dd>The titles and web addresses of your open tabs, to list, search and group them.</dd>
+      <dt>What it saves</dt>
+      <dd>Your groups and sessions, including the web addresses in them. They are encrypted and stay in this browser.</dd>
+      <dt>What it shares</dt>
+      <dd>Nothing. There are no accounts, ads or tracking. Site icons load from the websites they belong to.</dd>
+    </dl>
+    <div class="welcome-actions">
+      <button class="btn btn-primary btn-tall" id="welcome-accept" type="button">Agree and continue</button>
+      <button class="btn btn-tall" id="welcome-decline" type="button">Not now</button>
+      <a href="https://github.com/ataldangwal/CodexTabManager/blob/main/PRIVACY.md" target="_blank" rel="noreferrer">Privacy policy</a>
+    </div>
+  </section>
+
+  <section class="welcome" id="locked" aria-labelledby="locked-title" role="alert" hidden>
+    <h1 id="locked-title">Your saved groups and sessions can't be opened</h1>
+    <p>They are encrypted, and Tabgrove couldn't unlock them. Your open tabs are not affected. Try again first. If it
+      keeps happening, you can start again without them.</p>
+    <div class="welcome-actions">
+      <button class="btn btn-primary btn-tall" id="locked-retry" type="button">Try again</button>
+      <button class="btn btn-tall btn-quiet-danger" id="locked-erase" type="button">Delete saved data and start again</button>
+    </div>
+  </section>
+
   <nav class="side" aria-label="Groups">
     <div class="side-scroll">
       <div id="side-groups"></div>
@@ -29,7 +58,7 @@
       <label class="field">
         <span class="icon icon-search"></span>
         <input id="search-box" type="search" placeholder="Search all tabs" aria-label="Search all tabs"
-          autocomplete="off" spellcheck="false" autofocus />
+          autocomplete="off" spellcheck="false" />
       </label>
     </div>
 
@@ -61,6 +90,7 @@
 
   <div class="menu" id="move-menu" popover role="menu" aria-label="Move to group"></div>
 
+  <script src="vault.js"></script>
   <script src="popup.js"></script>
 </body>
 
