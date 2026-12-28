@@ -1,79 +1,66 @@
 // =======================
-// TAB GROUPING (NO AI)
+// AUTOMATIC GROUPS
 // =======================
 
-function groupTabs(tabs) {
-  const groups = {};
+// The starting group for a tab the user hasn't organised themselves
+function autoGroup(tab) {
+  const domain = hostOf(tab);
+  let group = "Others";
 
-  tabs.forEach((tab) => {
-    let domain = "";
-    try {
-      const url = new URL(tab.url);
-      domain = url.hostname || "";
-    } catch (e) {
-      domain = "";
-    }
+  if (domain.includes("stackoverflow") || domain.includes("askubuntu") || domain.includes("superuser")) {
+    group = "StackOverflow";
+  } else if (domain.includes("github")) {
+    group = "GitHub";
+  } else if (
+    domain.includes("devdocs") ||
+    domain.includes("reactjs.org") ||
+    domain.includes("developer.mozilla") ||
+    domain.includes("docs") ||
+    domain.includes("kubernetes.io")
+  ) {
+    group = "Docs";
+  } else if (
+    domain.includes("npmjs") ||
+    domain.includes("pypi") ||
+    domain.includes("mvnrepository") ||
+    domain.includes("rubygems")
+  ) {
+    group = "Package Repos";
+  } else if (
+    domain.includes("medium.com") ||
+    domain.includes("dev.to") ||
+    domain.includes("hashnode.dev") ||
+    domain.includes("reddit.com")
+  ) {
+    group = "Tech News";
+  } else if (
+    domain.includes("codepen") ||
+    domain.includes("codesandbox") ||
+    domain.includes("replit") ||
+    domain.includes("jsfiddle")
+  ) {
+    group = "Code Sandboxes";
+  } else if (
+    domain.includes("freecodecamp") ||
+    domain.includes("udemy") ||
+    domain.includes("coursera") ||
+    domain.includes("edx") ||
+    domain.includes("w3schools")
+  ) {
+    group = "Learning";
+  } else if (
+    domain.includes("postman") ||
+    domain.includes("swagger") ||
+    domain.includes("rapidapi") ||
+    domain.includes("mocky") ||
+    domain.includes("insomnia")
+  ) {
+    group = "API Tools";
+  } else if (domain.includes("aws") || domain.includes("cloud.google") || domain.includes("azure")) {
+    group = "Cloud Platforms";
+  }
 
-    let group = "Others";
-
-    if (domain.includes("stackoverflow") || domain.includes("askubuntu") || domain.includes("superuser")) {
-      group = "StackOverflow";
-    } else if (domain.includes("github")) {
-      group = "GitHub";
-    } else if (
-      domain.includes("devdocs") ||
-      domain.includes("reactjs.org") ||
-      domain.includes("developer.mozilla") ||
-      domain.includes("docs") ||
-      domain.includes("kubernetes.io")
-    ) {
-      group = "Docs";
-    } else if (
-      domain.includes("npmjs") ||
-      domain.includes("pypi") ||
-      domain.includes("mvnrepository") ||
-      domain.includes("rubygems")
-    ) {
-      group = "Package Repos";
-    } else if (
-      domain.includes("medium.com") ||
-      domain.includes("dev.to") ||
-      domain.includes("hashnode.dev") ||
-      domain.includes("reddit.com")
-    ) {
-      group = "Tech News";
-    } else if (
-      domain.includes("codepen") ||
-      domain.includes("codesandbox") ||
-      domain.includes("replit") ||
-      domain.includes("jsfiddle")
-    ) {
-      group = "Code Sandboxes";
-    } else if (
-      domain.includes("freecodecamp") ||
-      domain.includes("udemy") ||
-      domain.includes("coursera") ||
-      domain.includes("edx") ||
-      domain.includes("w3schools")
-    ) {
-      group = "Learning";
-    } else if (
-      domain.includes("postman") ||
-      domain.includes("swagger") ||
-      domain.includes("rapidapi") ||
-      domain.includes("mocky") ||
-      domain.includes("insomnia")
-    ) {
-      group = "API Tools";
-    } else if (domain.includes("aws") || domain.includes("cloud.google") || domain.includes("azure")) {
-      group = "Cloud Platforms";
-    }
-
-    if (!groups[group]) groups[group] = [];
-    groups[group].push(tab);
-  });
-
-  return groups;
+  return group;
 }
 
 // =======================
@@ -81,6 +68,14 @@ function groupTabs(tabs) {
 // =======================
 
 const byId = (id) => document.getElementById(id);
+
+function hostOf(tab) {
+  try {
+    return new URL(tab.url).hostname;
+  } catch (e) {
+    return ""; // Some tabs have no usable URL
+  }
+}
 
 // Names, titles and URLs come from websites or the user, so always use textContent
 function el(tag, className, text) {
@@ -125,6 +120,308 @@ function askInline(nodes, question, actionLabel, onConfirm) {
   });
 }
 
+// A one-line form for naming a group. Leaving it saves a valid name and drops anything else.
+function nameForm({ value = "", groupId = null, onSave, onCancel, onDelete }) {
+  const form = el("form", "name-form");
+  const input = el("input", "name-input");
+  input.value = value;
+  input.maxLength = 40;
+  input.placeholder = "Group name";
+  input.setAttribute("aria-label", "Group name");
+  form.append(input);
+
+  let finished = false;
+  const finish = (callback, ...args) => {
+    if (finished) return;
+    finished = true;
+    callback(...args);
+  };
+  const isTaken = () => {
+    const name = input.value.trim().toLowerCase();
+    return allGroupIds().some((id) => id !== groupId && groupLabel(id).toLowerCase() === name);
+  };
+
+  if (onDelete) {
+    const remove = el("button", "btn btn-quiet-danger", "Delete group");
+    remove.type = "button";
+    remove.title = "Its tabs stay open and go back to their automatic groups";
+    remove.addEventListener("click", () => finish(onDelete));
+    form.append(remove);
+  }
+  form.append(el("button", "btn btn-small-primary", "Save"));
+
+  input.addEventListener("input", () => input.setCustomValidity(""));
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault(); // Escape would otherwise close the popup
+    finish(onCancel);
+  });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) return finish(onCancel);
+    if (isTaken()) {
+      input.setCustomValidity("You already have a group with this name.");
+      input.reportValidity();
+      return;
+    }
+    finish(onSave, name);
+  });
+  form.addEventListener("focusout", (e) => {
+    if (form.contains(e.relatedTarget)) return;
+    const name = input.value.trim();
+    if (name && !isTaken()) finish(onSave, name);
+    else finish(onCancel);
+  });
+
+  setTimeout(() => input.select());
+  return form;
+}
+
+// =======================
+// CUSTOM GROUPS
+// =======================
+
+const AUTO_GROUPS = [
+  "StackOverflow",
+  "GitHub",
+  "Docs",
+  "Package Repos",
+  "Tech News",
+  "Code Sandboxes",
+  "Learning",
+  "API Tools",
+  "Cloud Platforms",
+  "Others",
+];
+const MAX_PLACED_PAGES = 500;
+
+let customGroups = []; // [{ id, name }]
+let groupNames = {}; // automatic group -> the user's name for it
+let siteRules = {}; // site -> group id
+let placedPages = {}; // page URL -> group id, so placements survive a browser restart
+let placedTabs = {}; // tab id -> group id, so a tab keeps its group as it moves between pages
+
+function loadGroups(callback) {
+  const defaults = { customGroups: [], groupNames: {}, siteRules: {}, placedPages: {}, collapsedGroups: [] };
+  chrome.storage.local.get(defaults, (saved) => {
+    ({ customGroups, groupNames, siteRules, placedPages } = saved);
+    collapsedGroups = new Set(saved.collapsedGroups);
+    chrome.storage.session.get({ placedTabs: {} }, (session) => {
+      placedTabs = session.placedTabs;
+      callback();
+    });
+  });
+}
+
+function saveGroups() {
+  const pages = Object.entries(placedPages);
+  if (pages.length > MAX_PLACED_PAGES) placedPages = Object.fromEntries(pages.slice(-MAX_PLACED_PAGES));
+  chrome.storage.local.set({
+    customGroups,
+    groupNames,
+    siteRules,
+    placedPages,
+    collapsedGroups: [...collapsedGroups],
+  });
+  chrome.storage.session.set({ placedTabs });
+}
+
+const isCustom = (id) => customGroups.some((group) => group.id === id);
+
+// The user's groups first, then the automatic ones
+const allGroupIds = () => [...customGroups.map((group) => group.id), ...AUTO_GROUPS];
+
+function groupLabel(id) {
+  return customGroups.find((group) => group.id === id)?.name ?? groupNames[id] ?? id;
+}
+
+function siteOf(tab) {
+  return /^https?:/.test(tab.url || "") ? hostOf(tab).replace(/^www\./, "") : "";
+}
+
+function lookUp(rules, key) {
+  return Object.hasOwn(rules, key) ? rules[key] : undefined;
+}
+
+// Where a tab goes when it hasn't been moved by hand
+function defaultGroup(tab) {
+  return lookUp(siteRules, siteOf(tab)) ?? autoGroup(tab);
+}
+
+function groupOf(tab) {
+  return lookUp(placedTabs, tab.id) ?? lookUp(placedPages, tab.url) ?? defaultGroup(tab);
+}
+
+function groupTabs(tabs) {
+  const groups = {};
+  tabs.forEach((tab) => (groups[groupOf(tab)] ??= []).push(tab));
+  return groups;
+}
+
+function moveTab(tab, groupId) {
+  delete placedTabs[tab.id];
+  delete placedPages[tab.url];
+  const backToDefault = defaultGroup(tab) === groupId;
+  if (!backToDefault) {
+    placedTabs[tab.id] = groupId;
+    if (tab.url) placedPages[tab.url] = groupId;
+  }
+  saveGroups();
+  renderTabs();
+
+  const site = siteOf(tab);
+  if (backToDefault || !site) {
+    showNotice(`Moved to ${groupLabel(groupId)}.`);
+    return;
+  }
+  showNotice(`Moved to ${groupLabel(groupId)}.`, `Always for ${site}`, () => {
+    siteRules[site] = groupId;
+    saveGroups();
+    renderTabs();
+    showNotice(`Tabs from ${site} will go to ${groupLabel(groupId)}.`);
+  });
+}
+
+function renameGroup(id, name) {
+  const custom = customGroups.find((group) => group.id === id);
+  if (custom) custom.name = name;
+  else if (name === id) delete groupNames[id];
+  else groupNames[id] = name;
+  saveGroups();
+  renderTabs();
+}
+
+// Forgets the group; its tabs stay open and return to their automatic groups
+function deleteGroup(id) {
+  const name = groupLabel(id);
+  const without = (rules) => Object.fromEntries(Object.entries(rules).filter(([, groupId]) => groupId !== id));
+  customGroups = customGroups.filter((group) => group.id !== id);
+  siteRules = without(siteRules);
+  placedPages = without(placedPages);
+  placedTabs = without(placedTabs);
+  collapsedGroups.delete(id);
+  saveGroups();
+  renderTabs();
+  showNotice(`Deleted ${name}. Its tabs are still open.`);
+}
+
+// Asks for a name, then creates the group and moves `tab` into it if there is one
+function startNewGroup(tab) {
+  const slot = byId("new-group-slot");
+  slot.replaceChildren(
+    nameForm({
+      onSave: (name) => {
+        slot.replaceChildren();
+        const group = { id: `custom:${crypto.randomUUID()}`, name };
+        customGroups.push(group);
+        if (tab) {
+          moveTab(tab, group.id);
+        } else {
+          saveGroups();
+          renderTabs();
+        }
+      },
+      onCancel: () => slot.replaceChildren(),
+    })
+  );
+  slot.closest(".scroll").scrollTop = 0;
+}
+
+let noticeTimer;
+
+function showNotice(text, actionLabel, onAction) {
+  const notice = byId("notice");
+  const hide = () => (notice.hidden = true);
+  const message = el("span", "notice-text", text);
+  message.title = text;
+  notice.replaceChildren(message);
+  if (actionLabel) {
+    const action = el("button", "btn notice-action", actionLabel);
+    action.title = actionLabel;
+    action.addEventListener("click", onAction);
+    notice.append(action);
+  }
+  const dismiss = iconButton("close", "Dismiss");
+  dismiss.addEventListener("click", hide);
+  notice.append(dismiss);
+  notice.hidden = false;
+
+  // Leave it up while there is still something to choose
+  clearTimeout(noticeTimer);
+  if (!actionLabel) noticeTimer = setTimeout(hide, 4000);
+}
+
+// =======================
+// DRAG AND DROP
+// =======================
+
+let draggedTab = null;
+
+function makeDropTarget(node, accepts, onDrop) {
+  node.addEventListener("dragover", (e) => {
+    if (!draggedTab || !accepts(draggedTab)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    node.classList.add("drop");
+  });
+  node.addEventListener("dragleave", (e) => {
+    if (!node.contains(e.relatedTarget)) node.classList.remove("drop");
+  });
+  node.addEventListener("drop", (e) => {
+    node.classList.remove("drop");
+    if (!draggedTab || !accepts(draggedTab)) return;
+    e.preventDefault();
+    const tab = draggedTab;
+    draggedTab = null;
+    document.body.classList.remove("dragging");
+    onDrop(tab);
+  });
+}
+
+function makeDraggable(row, tab) {
+  row.draggable = true;
+  row.addEventListener("dragstart", (e) => {
+    draggedTab = tab;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", tab.title || "");
+    row.classList.add("dragged");
+    document.body.classList.add("dragging");
+  });
+  row.addEventListener("dragend", () => {
+    draggedTab = null;
+    row.classList.remove("dragged");
+    document.body.classList.remove("dragging");
+  });
+}
+
+// The same move without dragging, for keyboards and long lists
+function moveMenu(tab) {
+  const menu = el("span", "icon-btn move");
+  const select = el("select");
+  select.title = "Move to group";
+  select.setAttribute("aria-label", `Move ${tab.title || "tab"} to group`);
+
+  const current = groupOf(tab);
+  allGroupIds().forEach((id) => select.append(new Option(groupLabel(id), id, id === current, id === current)));
+  select.append(el("hr"), new Option("New group…", "new"));
+
+  // Arrow keys would otherwise move the tab on every press
+  select.addEventListener("keydown", (e) => {
+    if (!e.key.startsWith("Arrow")) return;
+    e.preventDefault();
+    select.showPicker();
+  });
+  select.addEventListener("change", () => {
+    const choice = select.value;
+    select.value = current;
+    if (choice === "new") startNewGroup(tab);
+    else moveTab(tab, choice);
+  });
+  menu.append(el("span", "icon icon-move"), select);
+  return menu;
+}
+
 // =======================
 // TABS
 // =======================
@@ -146,26 +443,25 @@ function faviconFor(tab, host) {
 }
 
 function tabRow(tab) {
-  let host = "";
-  try {
-    host = new URL(tab.url).hostname.replace(/^www\./, "");
-  } catch (e) {
-    // Some tabs have no usable URL
-  }
-
-  const row = el("a", "row");
-  row.href = tab.url || "#";
-  row.title = `${tab.title || ""}\n${tab.url || ""}`.trim();
-  if (tab.id === currentTabId) row.setAttribute("aria-current", "true");
-  row.append(faviconFor(tab, host), el("span", "row-title", tab.title || tab.url || "Untitled"), el("span", "row-host", host));
-  row.addEventListener("click", (e) => {
+  const host = hostOf(tab).replace(/^www\./, "");
+  const row = el("div", "row");
+  const link = el("a", "row-link");
+  link.href = tab.url || "#";
+  link.title = `${tab.title || ""}\n${tab.url || ""}`.trim();
+  link.draggable = false;
+  if (tab.id === currentTabId) link.setAttribute("aria-current", "true");
+  link.append(faviconFor(tab, host), el("span", "row-title", tab.title || tab.url || "Untitled"), el("span", "row-host", host));
+  link.addEventListener("click", (e) => {
     e.preventDefault();
     switchToTab(tab);
   });
+  row.append(link, moveMenu(tab));
+  makeDraggable(row, tab);
   return row;
 }
 
-function groupSection(name, tabs, searching) {
+function groupSection(id, tabs, searching) {
+  const name = groupLabel(id);
   const section = el("section", "group");
   const head = el("div", "group-head");
   const list = el("div", "group-list");
@@ -181,21 +477,33 @@ function groupSection(name, tabs, searching) {
     toggle.setAttribute("aria-expanded", String(open));
     list.hidden = !open;
   };
-  setOpen(searching || !collapsedGroups.has(name));
+  setOpen(searching || !collapsedGroups.has(id));
 
   toggle.addEventListener("click", () => {
     const open = toggle.getAttribute("aria-expanded") !== "true";
     setOpen(open);
     if (searching) return;
-    if (open) collapsedGroups.delete(name);
-    else collapsedGroups.add(name);
+    if (open) collapsedGroups.delete(id);
+    else collapsedGroups.add(id);
     chrome.storage.local.set({ collapsedGroups: [...collapsedGroups] });
+  });
+
+  const rename = iconButton("pencil", `Rename ${name}`);
+  rename.addEventListener("click", () => {
+    const form = nameForm({
+      value: name,
+      groupId: id,
+      onSave: (newName) => renameGroup(id, newName),
+      onCancel: renderTabs,
+      onDelete: isCustom(id) ? () => deleteGroup(id) : null,
+    });
+    head.replaceChildren(form);
   });
 
   const close = iconButton("close", searching ? `Close matching tabs in ${name}` : `Close all tabs in ${name}`);
   close.addEventListener("click", () => {
     const question = `Close ${countTabs(tabs.length)}${searching ? " matching your search" : ` in ${name}`}?`;
-    askInline([toggle, close], question, "Close", () => {
+    askInline([toggle, rename, close], question, "Close", () => {
       chrome.tabs.remove(tabs.map((tab) => tab.id), () => {
         // Reading lastError stops Chrome logging an error if a tab was already gone
         void chrome.runtime.lastError;
@@ -204,8 +512,14 @@ function groupSection(name, tabs, searching) {
     });
   });
 
-  head.append(toggle, close);
-  list.append(...tabs.map(tabRow));
+  head.append(toggle, rename);
+  if (tabs.length > 0) {
+    head.append(close);
+    list.append(...tabs.map(tabRow));
+  } else {
+    list.append(el("p", "group-empty", "Drag tabs here"));
+  }
+  makeDropTarget(section, (tab) => groupOf(tab) !== id, (tab) => moveTab(tab, id));
   section.append(head, list);
   return section;
 }
@@ -219,12 +533,13 @@ function renderTabs() {
   );
 
   const groups = groupTabs(matches);
-  const names = Object.keys(groups).sort((a, b) => (a === "Others") - (b === "Others"));
-  byId("tab-groups").replaceChildren(...names.map((name) => groupSection(name, groups[name], query !== "")));
+  // Empty groups the user made stay visible so tabs can be dragged in
+  const ids = allGroupIds().filter((id) => groups[id] || (isCustom(id) && !query));
+  byId("tab-groups").replaceChildren(...ids.map((id) => groupSection(id, groups[id] || [], query !== "")));
 
   byId("tab-count").textContent = allTabs.length;
   const empty = byId("empty-message");
-  empty.hidden = matches.length > 0;
+  empty.hidden = ids.length > 0;
   empty.textContent = query ? `No open tabs match “${query}”.` : "No open tabs.";
 }
 
@@ -316,15 +631,14 @@ function showView(view) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  chrome.storage.local.get({ collapsedGroups: [] }, (saved) => {
-    collapsedGroups = new Set(saved.collapsedGroups);
-    refreshTabsAndGroups();
-  });
+  loadGroups(refreshTabsAndGroups);
   loadSessions();
 
   byId("view-tabs").addEventListener("click", () => showView("tabs"));
   byId("view-sessions").addEventListener("click", () => showView("sessions"));
   byId("search-box").addEventListener("input", renderTabs);
+  byId("new-group").addEventListener("click", () => startNewGroup());
+  makeDropTarget(byId("new-group"), () => true, startNewGroup);
 
   const nameInput = byId("session-name");
   const saveButton = byId("save-session");

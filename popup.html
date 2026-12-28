@@ -27,11 +27,16 @@
         <input id="search-box" type="search" placeholder="Search by title or address" aria-label="Search tabs"
           autocomplete="off" spellcheck="false" autofocus />
       </label>
+      <button class="btn btn-new" id="new-group" type="button">
+        <span class="icon icon-plus"></span>New group
+      </button>
     </div>
     <div class="scroll">
+      <div id="new-group-slot"></div>
       <p class="empty" id="empty-message" hidden></p>
       <div id="tab-groups"></div>
     </div>
+    <div class="notice" id="notice" role="status" hidden></div>
   </section>
 
   <section class="panel" id="panel-sessions" role="tabpanel" aria-labelledby="view-sessions" hidden>
