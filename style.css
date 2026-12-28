@@ -140,6 +140,68 @@ button {
   text-overflow: ellipsis;
 }
 
+/* First run: nothing is read from the user's tabs until they agree */
+body:not(.ready) > .side,
+body:not(.ready) > .main {
+  visibility: hidden;
+}
+
+.welcome {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 640px;
+  height: 540px;
+  padding: 40px 64px;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.welcome h1 {
+  margin: 16px 0 6px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.welcome p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.welcome dl {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  gap: 16px;
+  margin: 24px 0 28px;
+  padding: 20px 0;
+  border: solid var(--line);
+  border-width: 1px 0;
+  font-size: 14px;
+}
+
+.welcome dt {
+  font-weight: 600;
+}
+
+.welcome dd {
+  margin: 0;
+}
+
+#locked .welcome-actions {
+  margin-top: 24px;
+}
+
+.welcome-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.welcome a {
+  margin-left: auto;
+  color: var(--accent);
+}
+
 /* Sidebar */
 .side {
   min-height: 0;

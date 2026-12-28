@@ -204,28 +204,24 @@ let siteRules = {}; // site -> group id
 let placedPages = {}; // page URL -> group id, so placements survive a browser restart
 let placedTabs = {}; // tab id -> group id, so a tab keeps its group as it moves between pages
 
-function loadGroups(callback) {
+async function loadGroups() {
   const defaults = { customGroups: [], groupNames: {}, siteRules: {}, placedPages: {} };
-  chrome.storage.local.get(defaults, (saved) => {
-    ({ customGroups, groupNames, siteRules, placedPages } = saved);
-    customGroups.forEach((group) => (group.hue ??= nextHue())); // groups made before colours existed
-    chrome.storage.session.get({ placedTabs: {} }, (session) => {
-      placedTabs = session.placedTabs;
-      callback();
-    });
-  });
+  ({ customGroups, groupNames, siteRules, placedPages } = { ...defaults, ...(await readVault("groups", {})) });
+  customGroups.forEach((group) => (group.hue ??= nextHue())); // groups made before colours existed
+  ({ placedTabs } = await chrome.storage.session.get({ placedTabs: {} }));
 }
 
 function saveGroups() {
   const pages = Object.entries(placedPages);
   if (pages.length > MAX_PLACED_PAGES) placedPages = Object.fromEntries(pages.slice(-MAX_PLACED_PAGES));
-  chrome.storage.local.set({
-    customGroups,
-    groupNames,
-    siteRules,
-    placedPages,
-  });
+  // Copied now, so a later change can't slip into this save
+  const groups = structuredClone({ customGroups, groupNames, siteRules, placedPages });
   chrome.storage.session.set({ placedTabs });
+  return updateVault("groups", {}, () => groups).catch(showSaveError);
+}
+
+function showSaveError() {
+  showNotice("Your last change couldn't be saved.");
 }
 
 const isCustom = (id) => customGroups.some((group) => group.id === id);
@@ -754,29 +750,32 @@ function sessionItem(session, index) {
   return item;
 }
 
-function loadSessions() {
-  chrome.storage.local.get({ sessions: [] }, ({ sessions }) => {
-    // Newest first, keeping each session's stored position for deletion
-    byId("saved-sessions").replaceChildren(...sessions.map(sessionItem).reverse());
-    byId("session-count").textContent = sessions.length;
-    byId("sessions-empty").hidden = sessions.length > 0;
-  });
+async function loadSessions() {
+  const sessions = await readVault("sessions", []);
+  // Newest first, keeping each session's stored position for deletion
+  byId("saved-sessions").replaceChildren(...sessions.map(sessionItem).reverse());
+  byId("session-count").textContent = sessions.length;
+  byId("sessions-empty").hidden = sessions.length > 0;
 }
 
-function saveSession(name) {
-  chrome.tabs.query({}, (tabs) => {
-    const urls = tabs.map((tab) => tab.url).filter(Boolean);
-    const session = { name, urls, timestamp: new Date().toISOString() };
-    chrome.storage.local.get({ sessions: [] }, ({ sessions }) => {
-      chrome.storage.local.set({ sessions: [...sessions, session] }, loadSessions);
-    });
-  });
+async function changeSessions(change) {
+  try {
+    await updateVault("sessions", [], change);
+    await loadSessions();
+  } catch (e) {
+    alert("Your sessions couldn't be saved. Please try again.");
+  }
+}
+
+async function saveSession(name) {
+  const tabs = await chrome.tabs.query({});
+  const urls = tabs.map((tab) => tab.url).filter(Boolean);
+  const session = { name, urls, timestamp: new Date().toISOString() };
+  await changeSessions((sessions) => [...sessions, session]);
 }
 
 function deleteSession(index) {
-  chrome.storage.local.get({ sessions: [] }, ({ sessions }) => {
-    chrome.storage.local.set({ sessions: sessions.filter((_, i) => i !== index) }, loadSessions);
-  });
+  return changeSessions((sessions) => sessions.filter((_, i) => i !== index));
 }
 
 // =======================
@@ -804,9 +803,41 @@ function search() {
   renderTabs();
 }
 
+// Reads the user's tabs, so it only runs once they have agreed to that
+async function start() {
+  try {
+    await openVault();
+    await migratePlainData();
+    await loadGroups();
+    await loadSessions();
+  } catch (e) {
+    console.error("Could not open saved data:", e);
+    byId("welcome").hidden = true;
+    byId("locked").hidden = false;
+    return;
+  }
+  byId("welcome").hidden = true;
+  byId("locked").hidden = true;
+  document.body.classList.add("ready");
+  refreshTabsAndGroups();
+  byId("search-box").focus();
+}
+
+function askForConsent() {
+  byId("welcome").hidden = false;
+  byId("welcome-accept").addEventListener("click", () => {
+    chrome.storage.local.set({ dataUseAccepted: new Date().toISOString() }, start);
+  });
+  byId("welcome-decline").addEventListener("click", () => window.close());
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-  loadGroups(refreshTabsAndGroups);
-  loadSessions();
+  chrome.storage.local.get({ dataUseAccepted: null }, ({ dataUseAccepted }) => {
+    if (dataUseAccepted) start();
+    else askForConsent();
+  });
+  byId("locked-retry").addEventListener("click", start);
+  byId("locked-erase").addEventListener("click", () => eraseVault().then(start, start));
   setUpMoveMenu();
 
   byId("view-sessions").addEventListener("click", () => {
