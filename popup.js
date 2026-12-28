@@ -108,8 +108,7 @@ function displayTabGroups(groups) {
     groupDiv.className = "group";
 
     const meta = groupMeta[groupName] || groupMeta.Others;
-    groupDiv.style.backgroundColor = meta.color;
-
+    groupDiv.style.borderLeft = `4px solid ${meta.color}`;
     // Title row
     const titleContainer = document.createElement("div");
     titleContainer.className = "group-title";
@@ -121,7 +120,7 @@ function displayTabGroups(groups) {
     title.textContent = groupName;
 
     const closeBtn = document.createElement("img");
-    closeBtn.src = "https://cdn-icons-png.flaticon.com/512/1828/1828778.png";
+    closeBtn.src = "icons/close.svg";
     closeBtn.width = 14;
     closeBtn.height = 14;
     closeBtn.className = "delete-icon";
@@ -138,8 +137,11 @@ function displayTabGroups(groups) {
       if (!shouldClose) {
         return;
       }
-      tabsToClose.forEach((tab) => {
-        if (tab?.id != null) chrome.tabs.remove(tab.id);
+      const tabIds = tabsToClose.map((tab) => tab.id).filter((id) => id != null);
+      chrome.tabs.remove(tabIds, () => {
+        // Reading lastError stops Chrome logging an error if a tab was already gone
+        void chrome.runtime.lastError;
+        refreshTabsAndGroups();
       });
     });
 
@@ -152,15 +154,25 @@ function displayTabGroups(groups) {
       const tabDiv = document.createElement("div");
       tabDiv.className = "tab-item";
 
-      const safeFavicon = tab.favIconUrl || "";
-      const safeTitle = tab.title || tab.url || "Untitled";
-      const safeUrl = tab.url || "#";
+      // Titles and URLs come from websites, so never insert them as HTML
+      if (tab.favIconUrl) {
+        const favicon = document.createElement("img");
+        favicon.src = tab.favIconUrl;
+        favicon.alt = "";
+        favicon.width = 16;
+        favicon.height = 16;
+        favicon.style.cssText = "vertical-align: middle; margin-right: 6px; border-radius: 3px;";
+        tabDiv.appendChild(favicon);
+      }
 
-      tabDiv.innerHTML = `
-        <img src="${safeFavicon}" width="16" height="16"
-             style="vertical-align: middle; margin-right: 6px; border-radius: 3px;" />
-        <a href="${safeUrl}" target="_blank" rel="noreferrer">${safeTitle}</a>
-      `;
+      const link = document.createElement("a");
+      link.href = tab.url || "#";
+      link.textContent = tab.title || tab.url || "Untitled";
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        switchToTab(tab);
+      });
+      tabDiv.appendChild(link);
 
       groupDiv.appendChild(tabDiv);
     });
@@ -169,19 +181,40 @@ function displayTabGroups(groups) {
   }
 }
 
-// =======================
-// SESSIONS
-// =======================
+function switchToTab(tab) {
+  chrome.tabs.update(tab.id, { active: true }, () => {
+    if (chrome.runtime.lastError) {
+      // The tab was closed while the popup was open
+      refreshTabsAndGroups();
+      return;
+    }
+    chrome.windows.update(tab.windowId, { focused: true });
+  });
+}
 
 let allTabs = [];
+
+// Shows the tabs that match whatever is in the search box
+function renderTabs() {
+  const keyword = (document.getElementById("search-box")?.value || "").toLowerCase();
+  const filtered = allTabs.filter(
+    (tab) =>
+      (tab.title || "").toLowerCase().includes(keyword) ||
+      (tab.url || "").toLowerCase().includes(keyword)
+  );
+  displayTabGroups(groupTabs(filtered));
+}
 
 function refreshTabsAndGroups() {
   chrome.tabs.query({}, (tabs) => {
     allTabs = tabs || [];
-    const grouped = groupTabs(allTabs);
-    displayTabGroups(grouped);
+    renderTabs();
   });
 }
+
+// =======================
+// SESSIONS
+// =======================
 
 function loadSessions() {
   chrome.storage.local.get({ sessions: [] }, (result) => {
@@ -204,7 +237,7 @@ function loadSessions() {
       });
 
       const deleteIcon = document.createElement("img");
-      deleteIcon.src = "https://cdn-icons-png.flaticon.com/512/1214/1214428.png";
+      deleteIcon.src = "icons/trash.svg";
       deleteIcon.width = 16;
       deleteIcon.height = 16;
       deleteIcon.className = "delete-icon";
@@ -242,17 +275,13 @@ document.addEventListener("DOMContentLoaded", () => {
   // Search
   const searchBox = document.getElementById("search-box");
   if (searchBox) {
-    searchBox.addEventListener("input", (e) => {
-      const keyword = (e.target.value || "").toLowerCase();
-      const filtered = allTabs.filter(
-        (tab) =>
-          (tab.title || "").toLowerCase().includes(keyword) ||
-          (tab.url || "").toLowerCase().includes(keyword)
-      );
-      const grouped = groupTabs(filtered);
-      displayTabGroups(grouped);
-    });
+    searchBox.addEventListener("input", renderTabs);
   }
+
+  // Search icon focuses the search box
+  document.getElementById("btn-focus-search")?.addEventListener("click", () => {
+    searchBox?.focus();
+  });
 
   // Save session
   const saveBtn = document.getElementById("save-session");

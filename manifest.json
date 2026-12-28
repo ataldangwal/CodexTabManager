@@ -3,8 +3,7 @@
     "name": "CodexTab - Smart Tab Organizer for Coders",
     "version": "1.0",
     "description": "Group, search, and organize coding tabs intelligently.",
-    "permissions": ["tabs", "storage", "scripting"],
-    "host_permissions": ["<all_urls>"],
+    "permissions": ["tabs", "storage"],
     "action": {
       "default_popup": "popup.html",
       "default_icon": {

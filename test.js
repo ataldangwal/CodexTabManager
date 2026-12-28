@@ -17,7 +17,7 @@ async function getAIGroupName(tabs, fallbackName) {
     };
   
     const headers = {
-      "Authorization": "Bearer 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",
+      "Authorization": "Bearer YOUR_OPENROUTER_API_KEY",
       "Content-Type": "application/json"
     };
   
