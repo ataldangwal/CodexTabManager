@@ -3,83 +3,52 @@
 
 <head>
   <meta charset="utf-8" />
-  <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+  <meta name="color-scheme" content="light dark" />
   <title>CodexTab</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 
 <body>
-  <div class="app">
-    <!-- Sticky Header -->
-    <header class="topbar">
-      <div class="topbar-left">
-        <div class="app-icon">CT</div>
-        <div>
-          <div class="topbar-title">Tab Groups</div>
-          <div class="topbar-sub">Your library of tabs</div>
-        </div>
-      </div>
-
-      <div class="topbar-actions">
-        <button class="icon-btn" id="btn-focus-search" title="Search">🔎</button>
-        <button class="icon-btn" id="toggle-session-input" title="Save session">＋</button>
-      </div>
-    </header>
-
-    <!-- AI Toggle -->
-    <section class="card">
-      <div class="row">
-        <div>
-          <div class="row-title">Smart Group Naming</div>
-          <div class="row-subtitle">Offline keyword-based naming</div>
-        </div>
-
-        <label class="switch">
-          <input type="checkbox" id="enable-ai" />
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <!-- keep hidden for compatibility -->
-      <input type="text" id="api-key" placeholder="Paste your OpenAI API key..." style="display:none;" />
-    </section>
-
-    <!-- Search -->
-    <section class="card">
-      <div class="search-pill">
-        <span class="pill-icon">🔎</span>
-        <input id="search-box" type="text" placeholder="Search tabs..." />
-      </div>
-    </section>
-
-    <!-- Sessions -->
-    <section class="card">
-      <div id="session-input-group" class="session-edit" style="display:none;">
-        <input type="text" id="session-name" placeholder="Save current session..." />
-        <div class="session-actions">
-          <button id="save-session" class="btn btn-green">Save</button>
-          <button id="cancel-session" class="btn btn-ghost">Cancel</button>
-        </div>
-        <div class="divider"></div>
-      </div>
-
-      <div class="section-title">Saved Sessions</div>
-      <ul id="saved-sessions" class="chips"></ul>
-    </section>
-
-    <!-- Empty -->
-    <div id="empty-message" class="empty" style="display:none;">
-      <div class="empty-title">No tabs to display</div>
-      <div class="empty-sub">Open a few tabs and come back.</div>
+  <header class="top">
+    <div class="views" role="tablist" aria-label="View">
+      <button class="view-btn" id="view-tabs" role="tab" aria-selected="true" aria-controls="panel-tabs">
+        Tabs <span class="count" id="tab-count"></span>
+      </button>
+      <button class="view-btn" id="view-sessions" role="tab" aria-selected="false" aria-controls="panel-sessions">
+        Sessions <span class="count" id="session-count"></span>
+      </button>
     </div>
+  </header>
 
-    <!-- Groups -->
-    <main id="tab-groups" class="library"></main>
+  <section class="panel" id="panel-tabs" role="tabpanel" aria-labelledby="view-tabs">
+    <div class="bar">
+      <label class="field">
+        <span class="icon icon-search"></span>
+        <input id="search-box" type="search" placeholder="Search by title or address" aria-label="Search tabs"
+          autocomplete="off" spellcheck="false" autofocus />
+      </label>
+    </div>
+    <div class="scroll">
+      <p class="empty" id="empty-message" hidden></p>
+      <div id="tab-groups"></div>
+    </div>
+  </section>
 
-    <footer class="footer">
-      Tip: click a group title to collapse / expand.
-    </footer>
-  </div>
+  <section class="panel" id="panel-sessions" role="tabpanel" aria-labelledby="view-sessions" hidden>
+    <form class="bar" id="session-form">
+      <label class="field">
+        <input id="session-name" type="text" placeholder="Name this session" aria-label="Session name"
+          autocomplete="off" />
+      </label>
+      <button class="btn btn-primary" id="save-session" type="submit" disabled>Save tabs</button>
+    </form>
+    <div class="scroll">
+      <p class="empty" id="sessions-empty" hidden>
+        No saved sessions yet. Name one above to save every open tab and reopen them later.
+      </p>
+      <ul id="saved-sessions"></ul>
+    </div>
+  </section>
 
   <script src="popup.js"></script>
 </body>
